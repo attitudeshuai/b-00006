@@ -17,6 +17,10 @@
           clearable
           prefix-icon="Search"
         />
+        <el-button type="success" @click="exportStudents">
+          <el-icon style="margin-right: 8px"><Download /></el-icon>
+          导出名单
+        </el-button>
       </div>
 
       <el-table :data="filteredStudents" v-loading="loading" hover>
@@ -90,7 +94,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { Plus } from '@element-plus/icons-vue'
+import { Plus, Download } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDataStore } from '../stores'
 
@@ -150,6 +154,36 @@ const filteredStudents = computed(() => {
 })
 
 const totalStudents = computed(() => dataStore.students.length)
+
+const allFilteredStudents = computed(() =>
+  dataStore.students.filter(
+    (student: Student) =>
+      student.username.toLowerCase().includes(searchText.value.toLowerCase()) ||
+      student.email.toLowerCase().includes(searchText.value.toLowerCase())
+  )
+)
+
+const exportStudents = () => {
+  const students = allFilteredStudents.value
+  if (students.length === 0) {
+    ElMessage.warning('当前筛选结果为空，无数据可导出')
+    return
+  }
+  const BOM = '\uFEFF'
+  const header = '姓名,年级,联系方式(邮箱)'
+  const rows = students.map((s: Student) =>
+    [s.username, getGradeText(s.grade), s.email].join(',')
+  )
+  const csv = BOM + header + '\n' + rows.join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `学生名单_${new Date().toISOString().slice(0, 10)}.csv`
+  link.click()
+  URL.revokeObjectURL(url)
+  ElMessage.success(`已导出 ${students.length} 条学生数据`)
+}
 
 onMounted(() => {
   fetchStudents()
