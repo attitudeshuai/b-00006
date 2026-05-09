@@ -2,10 +2,16 @@
   <div class="students page-container">
     <div class="page-header">
       <h1 class="page-title">学生管理</h1>
-      <el-button type="primary" @click="showAddDialog">
-        <el-icon style="margin-right: 8px"><Plus /></el-icon>
-        添加学生
-      </el-button>
+      <div class="header-actions">
+        <el-button @click="exportStudents">
+          <el-icon style="margin-right: 8px"><Download /></el-icon>
+          导出名单
+        </el-button>
+        <el-button type="primary" @click="showAddDialog">
+          <el-icon style="margin-right: 8px"><Plus /></el-icon>
+          添加学生
+        </el-button>
+      </div>
     </div>
 
     <el-card shadow="never">
@@ -90,7 +96,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { Plus } from '@element-plus/icons-vue'
+import { Plus, Download } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDataStore } from '../stores'
 
@@ -137,19 +143,22 @@ const fetchStudents = async () => {
   loading.value = false
 }
 
-const filteredStudents = computed(() => {
-  const filtered = dataStore.students.filter(
+const allFilteredStudents = computed(() => {
+  return dataStore.students.filter(
     (student: Student) =>
       student.username.toLowerCase().includes(searchText.value.toLowerCase()) ||
       student.email.toLowerCase().includes(searchText.value.toLowerCase())
   )
-  return filtered.slice(
+})
+
+const filteredStudents = computed(() => {
+  return allFilteredStudents.value.slice(
     (currentPage.value - 1) * pageSize.value,
     currentPage.value * pageSize.value
   )
 })
 
-const totalStudents = computed(() => dataStore.students.length)
+const totalStudents = computed(() => allFilteredStudents.value.length)
 
 onMounted(() => {
   fetchStudents()
@@ -239,6 +248,46 @@ const getGradeText = (grade: string) => {
   }
   return gradeMap[grade] || grade
 }
+
+const exportStudents = () => {
+  const students = allFilteredStudents.value
+  if (students.length === 0) {
+    ElMessage.warning('没有可导出的学生数据')
+    return
+  }
+
+  const headers = ['姓名', '年级', '联系方式(邮箱)', '创建时间']
+  const rows = students.map((student) => [
+    student.username,
+    getGradeText(student.grade),
+    student.email,
+    formatDate(student.createdAt)
+  ])
+
+  const csvContent = [
+    headers.join(','),
+    ...rows.map((row) => row.map((cell) => `"${cell}"`).join(','))
+  ].join('\n')
+
+  const BOM = '\uFEFF'
+  const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' })
+  const link = document.createElement('a')
+  const url = URL.createObjectURL(blob)
+  link.setAttribute('href', url)
+  link.setAttribute('download', `学生名单_${new Date().toLocaleDateString('zh-CN').replace(/\//g, '-')}.csv`)
+  link.style.visibility = 'hidden'
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+
+  ElMessage.success(`成功导出 ${students.length} 条学生数据`)
+}
 </script>
 
-<style scoped></style>
+<style scoped>
+.header-actions {
+  display: flex;
+  gap: 12px;
+}
+</style>
