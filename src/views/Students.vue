@@ -17,6 +17,10 @@
           clearable
           prefix-icon="Search"
         />
+        <el-button type="success" @click="exportStudents">
+          <el-icon style="margin-right: 8px"><Download /></el-icon>
+          导出名单
+        </el-button>
       </div>
 
       <el-table :data="filteredStudents" v-loading="loading" hover>
@@ -90,7 +94,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { Plus } from '@element-plus/icons-vue'
+import { Plus, Download } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDataStore } from '../stores'
 
@@ -137,13 +141,16 @@ const fetchStudents = async () => {
   loading.value = false
 }
 
-const filteredStudents = computed(() => {
-  const filtered = dataStore.students.filter(
+const allFilteredStudents = computed(() => {
+  return dataStore.students.filter(
     (student: Student) =>
       student.username.toLowerCase().includes(searchText.value.toLowerCase()) ||
       student.email.toLowerCase().includes(searchText.value.toLowerCase())
   )
-  return filtered.slice(
+})
+
+const filteredStudents = computed(() => {
+  return allFilteredStudents.value.slice(
     (currentPage.value - 1) * pageSize.value,
     currentPage.value * pageSize.value
   )
@@ -239,6 +246,45 @@ const getGradeText = (grade: string) => {
   }
   return gradeMap[grade] || grade
 }
+
+const exportStudents = () => {
+  if (allFilteredStudents.value.length === 0) {
+    ElMessage.warning('没有可导出的学生数据')
+    return
+  }
+
+  const headers = ['姓名', '年级', '联系方式（邮箱）', '创建时间']
+  const rows = allFilteredStudents.value.map((student: Student) => [
+    student.username,
+    getGradeText(student.grade),
+    student.email,
+    formatDate(student.createdAt)
+  ])
+
+  const csvContent = [headers, ...rows]
+    .map((row) => row.map((cell) => `"${cell}"`).join(','))
+    .join('\n')
+
+  const BOM = '\uFEFF'
+  const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `学生名单_${new Date().toLocaleDateString('zh-CN').replace(/\//g, '-')}.csv`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+
+  ElMessage.success(`成功导出 ${allFilteredStudents.value.length} 条学生数据`)
+}
 </script>
 
-<style scoped></style>
+<style scoped>
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+</style>
